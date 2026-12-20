@@ -53,7 +53,7 @@ local function statusFor()
 	end
 	if summary.error then
 		return { {
-			text = "ports ?",
+			text = "端口 ?",
 			icon = "md-alert-circle-outline",
 			tone = "error",
 			command = OPEN_ACTION,
@@ -67,14 +67,14 @@ local function statusFor()
 	end
 	if omp == 0 then
 		return { {
-			text = ("%d ports"):format(total),
+			text = ("%d 个端口"):format(total),
 			icon = "md-lan-connect",
 			tone = "muted",
 			command = OPEN_ACTION,
 		} }
 	end
 	return { {
-		text = ("%d omp"):format(omp),
+		text = ("%d 个 omp"):format(omp),
 		icon = "md-robot-outline",
 		tone = "success",
 		command = ("plugin.%s.open"):format(PLUGIN),
@@ -97,7 +97,7 @@ end
 tern.on("window_start", function(_cx)
 	-- No chords here: cmd+shift+p and cmd+shift+o were already bound, and a
 	-- shortcut that shadows another plugin's binding is worse than none. The
-	-- palette and the block's own f/r/a keys reach everything in this plugin.
+	-- palette and the block's controls reach everything in this plugin.
 	--
 	-- The failure mode worth naming: cx:new_block returns nil, with no toast,
 	-- when the plugin on the current host is not Ready. That is what a command

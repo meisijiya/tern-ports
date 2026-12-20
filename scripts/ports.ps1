@@ -54,6 +54,37 @@ public static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, i
 public static extern IntPtr OpenProcess(uint a, bool i, int p);
 [DllImport("kernel32.dll")]
 public static extern bool CloseHandle(IntPtr h);
+[DllImport("advapi32.dll", SetLastError = true)]
+static extern bool OpenProcessToken(IntPtr h, uint access, out IntPtr token);
+[DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+static extern bool LookupPrivilegeValue(string system, string name, out LUID luid);
+[DllImport("advapi32.dll", SetLastError = true)]
+static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES state, int len, IntPtr prev, IntPtr retLen);
+[DllImport("kernel32.dll")]
+static extern IntPtr GetCurrentProcess();
+const uint TOKEN_ADJUST_PRIVILEGES = 0x0008;
+const uint TOKEN_QUERY = 0x0020;
+const uint SE_PRIVILEGE_ENABLED = 0x00000002;
+const int ERROR_NOT_ALL_ASSIGNED = 1300;
+[StructLayout(LayoutKind.Sequential)]
+public struct LUID { public uint LowPart; public int HighPart; }
+[StructLayout(LayoutKind.Sequential)]
+public struct TOKEN_PRIVILEGES { public uint PrivilegeCount; public LUID Luid; public uint Attributes; }
+public static bool EnableDebugPrivilege() {
+	IntPtr token;
+	if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out token)) { return false; }
+	try {
+		LUID luid;
+		if (!LookupPrivilegeValue(null, "SeDebugPrivilege", out luid)) { return false; }
+		TOKEN_PRIVILEGES tp = new TOKEN_PRIVILEGES();
+		tp.PrivilegeCount = 1;
+		tp.Luid = luid;
+		tp.Attributes = SE_PRIVILEGE_ENABLED;
+		bool ok = AdjustTokenPrivileges(token, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+		int err = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+		return ok && err != ERROR_NOT_ALL_ASSIGNED;
+	} finally { CloseHandle(token); }
+}
 [StructLayout(LayoutKind.Sequential)]
 public struct PBI {
 	public IntPtr Reserved1;
@@ -66,6 +97,7 @@ public struct PBI {
 '@
 	}
 	$script:NatReady = $true
+	[void][PortsNative.K]::EnableDebugPrivilege()
 }
 catch { $script:NatReady = $false }
 

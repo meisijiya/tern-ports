@@ -5,14 +5,14 @@ machine and marks the ones an omp process started.
 
 ![The Ports block on the `not omp` filter](docs/ports.png)
 
-<!-- The screenshot is the `not omp` filter, so every row is `system`; the omp
-     rows only appear under `all` or `omp-launched`. -->
+<!-- The screenshot is the `非 omp` filter, so every row is `系统`; the omp
+     rows only appear under `全部` or `omp`. -->
 
 ```text
-PORT  PID   PROCESS              ADDRESS       PROJECT / CWD      SOURCE
-80    5748  httpd.exe            0.0.0.0       - (needs admin)    system
-912   6524  vmware-authd.exe     0.0.0.0       - (needs admin)    system
-52800 45748 bsk.exe              127.0.0.1     C:\Users\you\blog  omp
+端口   PID   进程              地址          项目 / CWD                启动时间                  来源
+80     5748  httpd.exe         0.0.0.0       -（需要管理员权限）     2026-10-17T07:00:00Z      系统
+912    6524  vmware-authd.exe  0.0.0.0       -（需要管理员权限）     2026-10-17T07:00:00Z      系统
+52800  45748 bsk.exe           127.0.0.1     C:\Users\you\blog         2026-10-17T07:00:00Z      omp
 ```
 
 ## Install
@@ -74,17 +74,24 @@ the last one failed, so a broken probe never looks like "nothing is listening".
 > not re-run `window_start`, which is where the palette commands and the status
 > segment register.
 
-## Keys
+## Controls
 
-| key | what it does |
-| --- | --- |
-| `f` | cycle filter: all → omp-launched → not omp |
-| `r`, `F5` | rescan now (the probe takes 1–2 s; it is not instant) |
-| `a` | toggle the 15-second auto-refresh |
+The dock stays visible at the bottom of the block:
 
-The header line carries the keys and the auto state on every row, so they are
-discoverable whether or not the table has rows. The filter and the auto flag
-survive closing the block.
+- **全部 / omp / 非 omp** segmented filter.
+- **刷新** rescans now (the probe takes 1–2 s; it is not instant).
+- **自动刷新** toggles the auto-refresh; the **刷新间隔** selector sets its
+  interval (default 5 minutes, stored globally; other open blocks adopt it on
+  their next render or auto-refresh tick).
+- **管理员扫描** (Windows only) asks Windows UAC for an elevated read-only
+  probe, so working directories of other users' processes become readable.
+  The plugin never sees or stores credentials and does not keep the elevated
+  result across reloads; the button clicks again if needed.
+
+Click any column header to sort ascending or descending. Click a row for a
+detail overlay with the full command line, working directory, parent chain,
+start time and omp PID; close it with the 关闭 button or Esc. The filter, auto
+flag, interval and sort order survive closing the block.
 
 ## Why the omp column exists
 
@@ -108,16 +115,18 @@ Two caveats the plugin does not paper over:
 
 ## Columns
 
-`PORT` and `PID` carry the highest column priority, which means the *lowest*
-hides first — so those two are never dropped. When the pane narrows, `SOURCE`
-goes first (`system` repeated down a column says least about any single row),
-then `PROJECT / CWD`. At one mid-range width every column is still on screen
-and nothing is left to give, and the port number can clip; widening the pane or
-narrowing it past that point both avoid it.
+The seven columns are ordered by importance from left to right: `Port`, `PID`,
+`Process`, `Address`, `Project / CWD`, `Started`, `Source`; every one sorts on
+click. When the pane narrows, columns hide from the right first: `Source`, then
+`Started`, then `Project / CWD`, then `Address`, then `Process`, then `PID`.
+The detail overlay always shows every field.
 
-`- (needs admin)` in `PROJECT / CWD` means the working directory could not be
-read: that needs `PROCESS_VM_READ`, so unelevated it works only for processes
-you own. **Run Tern from an elevated shell and the column fills in.**
+`-（需要管理员权限）` in `Project / CWD` means the working directory could not
+be read: that needs `PROCESS_VM_READ`, so unelevated it works only for processes
+you own. Click **管理员扫描** (Windows) to fill it in. A path marked
+`（安装目录，推测）` is the executable's folder, not the real CWD. Some
+protected system processes (for example `System`, `lsass.exe`) still refuse the
+read even elevated; after an elevated attempt their cell shows `（无法读取）`.
 
 ## How the scan works
 
@@ -128,7 +137,12 @@ you own. **Run Tern from an elevated shell and the column fills in.**
 feeds the parent walk. Reading a process's real working directory means walking
 its PEB through `NtQueryInformationProcess`, because `Get-Process.Path` returns
 the *image* directory and reporting an install path as a project's directory
-would be a lie.
+would be a lie. `scripts/ports-elevated.ps1` re-launches that same read-only
+probe through UAC and writes its JSON to a fresh file with `CreateNew`; it
+passes no credentials and changes no system configuration. The probe makes a
+best-effort attempt to enable `SeDebugPrivilege` so an elevated scan can read
+more service working directories; protected system processes still cannot be
+read even then.
 
 **Linux and macOS** (`scripts/ports.sh`) take `ss -H -lntp`, or `lsof` on
 macOS, and read process details from `ps -A` snapshots. Note the `-A`: on some
