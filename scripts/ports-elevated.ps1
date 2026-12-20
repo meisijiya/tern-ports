@@ -36,8 +36,21 @@ catch { `$_.Exception.Message | Out-File -LiteralPath '$escapedErr' -Encoding ut
 			$child = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList $arguments
 		}
 		catch {
+			$native = 0
+			$ex = $_.Exception
+			while ($ex) {
+				if ($ex -is [System.ComponentModel.Win32Exception]) {
+					$native = $ex.NativeErrorCode
+					break
+				}
+				$ex = $ex.InnerException
+			}
 			[Console]::Error.WriteLine($_.Exception.Message)
-			$exitCode = $ElevationCancelledExit
+			if ($native -eq $ElevationCancelledExit) {
+				$exitCode = $ElevationCancelledExit
+			} else {
+				$exitCode = 1
+			}
 		}
 		if ($child) {
 			$exitCode = [int]$child.ExitCode
