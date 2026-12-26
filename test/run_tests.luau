@@ -1633,6 +1633,45 @@ test("timer chains itself at the configured interval without stale cx", function
 	eq(depth, 5, "each fire schedules the next")
 end)
 
+test("unmount cancels timers and drops late render", function()
+	processResult = { status = 0, stdout = SAMPLE, stderr = "", timed_out = false }
+	kvStore = {}
+	local state = initState()
+	eq(type(def.unmount), "function", "block has unmount")
+	local boot = timerQueue[1]
+	def.unmount(state, guard(makeCx("unmount"), "unmount"))
+	eq(state.unmounted, true, "marked unmounted")
+	eq(boot.cancelled, true, "boot timer cancelled")
+	local callsBefore = #processCalls
+	boot.fn(makeCx("late-boot"))
+	eq(#processCalls, callsBefore, "cancelled boot does not scan")
+
+	-- A probe still in flight when the block closes must not render its cx.
+	kvStore = {}
+	state = settled()
+	local autoCount = #timerQueue
+	deferProcess = true
+	eventFor(state, { ev = "action", act = "refresh" })
+	local held = heldProcess
+	eq(type(held), "table", "refresh probe held")
+	local rendersBefore = renders
+	def.unmount(state, guard(makeCx("unmount"), "unmount"))
+	eq(state.unmounted, true, "marked unmounted mid-scan")
+	heldProcess = nil
+	held.cb(held.result, held.cx)
+	deferProcess = false
+	eq(renders, rendersBefore, "late callback skips render")
+	eq(state.pending, false, "late result still settles state")
+	local active = 0
+	for _, entry in ipairs(timerQueue) do
+		if not entry.cancelled then
+			active += 1
+		end
+	end
+	eq(active <= 1, true, "no timer left running after unmount")
+	eq(autoCount >= 1, true, "auto timer was queued before unmount")
+end)
+
 test("cancelled elevated attempt still switches unreadable copy", function()
 	processResult = { status = 0, stdout = SAMPLE, stderr = "", timed_out = false }
 	kvStore = {}

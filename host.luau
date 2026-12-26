@@ -351,8 +351,15 @@ end
 
 -- The probe is asynchronous, so a scan resolves later. Rows stay visible while
 -- the scan runs and until its result arrives.
+local function safeRender(state, cx)
+	if state.unmounted or not cx then
+		return
+	end
+	cx:render()
+end
+
 local function scan(state, cx)
-	if state.scanInFlight or state.elevatedPending then
+	if state.unmounted or state.scanInFlight or state.elevatedPending then
 		return
 	end
 	state.scanInFlight = true
@@ -372,9 +379,7 @@ local function scan(state, cx)
 			state.error = nil
 		end
 		publishSummary(state)
-		if cx then
-			cx:render()
-		end
+		safeRender(state, cx)
 	end)
 end
 
@@ -386,10 +391,16 @@ local function stopTimer(state)
 end
 
 local function refreshTimer(state, cx)
+	if state.unmounted then
+		return
+	end
 	-- tern.timer is one-shot; a repeat has to chain itself. Each fire re-reads
 	-- the shared prefs so a changed interval or toggle reaches every block.
 	state.timer = tern.timer(state.autoMinutes * 60000, function()
 		state.timer = nil
+		if state.unmounted then
+			return
+		end
 		local prefs = readPrefs()
 		if not prefs.auto then
 			state.auto = false
@@ -423,7 +434,7 @@ local ELEVATED_RESULT_OPTS = {
 }
 
 local function startElevated(state, cx)
-	if not IS_WINDOWS or state.elevatedPending or state.scanInFlight then
+	if not IS_WINDOWS or state.unmounted or state.elevatedPending or state.scanInFlight then
 		return
 	end
 	state.elevatedPending = true
@@ -484,9 +495,7 @@ local function startElevated(state, cx)
 			state.elevatedError = nil
 		end
 		publishSummary(state)
-		if cx then
-			cx:render()
-		end
+		safeRender(state, cx)
 	end
 
 	local ok, runErr = pcall(tern.process.run, argv, { timeout_ms = ELEVATED_TIMEOUT_MS }, function(result, _resCx)
@@ -895,9 +904,15 @@ local function definePorts(initialFilter)
 				ompInternal = 0,
 				version = -1,
 				timer = nil,
+				bootTimer = nil,
+				unmounted = false,
 			}
 
-			tern.timer(1, function()
+			state.bootTimer = tern.timer(1, function()
+				state.bootTimer = nil
+				if state.unmounted then
+					return
+				end
 				scan(state, initCx)
 				if state.auto then
 					refreshTimer(state, initCx)
@@ -1014,6 +1029,15 @@ local function definePorts(initialFilter)
 					writePrefs(state)
 				end
 			end
+		end,
+
+		unmount = function(state, _cx)
+			state.unmounted = true
+			if state.bootTimer then
+				state.bootTimer:cancel()
+				state.bootTimer = nil
+			end
+			stopTimer(state)
 		end,
 
 		resize = function(_state, _cols, _rows, _cx)
