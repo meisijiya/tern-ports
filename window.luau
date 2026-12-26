@@ -43,21 +43,21 @@ local function versionOf(summary)
 	return summary and summary.version or -1
 end
 
--- The segment counts omp-launched services and stays silent when there are
--- none: a segment per unrelated system port would be noise. A scan that
--- failed reports itself instead of showing a stale zero.
-local function statusFor()
+-- The segment and the widget share one reading: counts omp-launched services
+-- and stays silent when there are none. A scan that failed reports itself
+-- instead of showing a stale zero.
+local function currentStatus()
 	local summary = readSummary()
 	if not summary then
 		return nil
 	end
 	if summary.error then
-		return { {
+		return {
 			text = "端口 ?",
-			icon = "md-alert-circle-outline",
+			icon = "warn",
 			tone = "error",
 			command = OPEN_ACTION,
-		} }
+		}
 	end
 
 	local total = summary.total or 0
@@ -66,19 +66,41 @@ local function statusFor()
 		return nil
 	end
 	if omp == 0 then
-		return { {
+		return {
 			text = ("%d 个端口"):format(total),
-			icon = "md-lan-connect",
+			icon = "broadcast",
 			tone = "muted",
 			command = OPEN_ACTION,
-		} }
+		}
 	end
-	return { {
+	return {
 		text = ("%d 个 omp"):format(omp),
-		icon = "md-robot-outline",
+		icon = "app-omp",
 		tone = "success",
-		command = ("plugin.%s.open"):format(PLUGIN),
-	} }
+		command = OPEN_ACTION,
+	}
+end
+
+local function statusFor()
+	local status = currentStatus()
+	if not status then
+		return nil
+	end
+	return { status }
+end
+
+local function widgetFor()
+	local status = currentStatus()
+	if not status then
+		return nil
+	end
+	return {
+		text = status.text,
+		icon = status.icon,
+		tone = status.tone,
+		command = status.command,
+		title = "打开 Ports",
+	}
 end
 
 -- One-shot timers chained by hand: tern.timer has no interval.
@@ -118,7 +140,7 @@ tern.on("window_start", function(_cx)
 	tern.command({
 		id = "open",
 		title = "Ports",
-		icon = "md-lan-connect",
+		icon = "broadcast",
 		run = function(cmdCx)
 			return openBlock(cmdCx, BLOCK_KIND, "Ports")
 		end,
@@ -127,7 +149,7 @@ tern.on("window_start", function(_cx)
 	tern.command({
 		id = "open-omp",
 		title = "Ports (omp-launched only)",
-		icon = "md-robot-outline",
+		icon = "app-omp",
 		run = function(cmdCx)
 			return openBlock(cmdCx, BLOCK_KIND_OMP, "Ports (omp-launched only)")
 		end,
@@ -136,6 +158,18 @@ tern.on("window_start", function(_cx)
 	tern.chrome.status(function()
 		return statusFor()
 	end)
+
+	-- Status segments only appear in the built-in "Plugin segments" widget.
+	-- Offer a dedicated widget too so it shows in Edit widgets as tern-ports/ports.
+	tern.chrome.widget("ports", {
+		name = "端口",
+		description = "监听端口数量；omp 启动的服务单独计数",
+		icon = "broadcast",
+		styles = { "text" },
+		render = function()
+			return widgetFor()
+		end,
+	})
 
 	poll(-1)
 end)

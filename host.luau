@@ -826,7 +826,7 @@ local function detailOverlay(row, elevatedTried)
 
 	return tern.ui.node("overlay", {
 		key = "detail",
-		icon = "md-lan-connect",
+		icon = "broadcast",
 		head = "端口 " .. tostring(row.port),
 		meta = sourceLabel(row),
 		side = "right",
